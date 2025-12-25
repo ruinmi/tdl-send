@@ -16,17 +16,9 @@ builds:
     goos:
       - linux
       - windows
-      - darwin
-      - freebsd
     goarch:
-      - '386'
       - amd64
-      - arm
       - arm64
-    goarm:
-      - '5'
-      - '6'
-      - '7'
 checksum:
   name_template: checksums.txt
 archives:
