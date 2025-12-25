@@ -5,6 +5,7 @@ go 1.23.12
 require (
 	github.com/go-faster/errors v0.7.1
 	github.com/iyear/tdl/extension v0.20.1
+	github.com/spf13/pflag v1.0.5
 	go.uber.org/zap v1.27.1
 )
 
@@ -46,4 +47,5 @@ require (
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
+	github.com/neilotoole/jsoncolor v0.7.1 // indirect
 )

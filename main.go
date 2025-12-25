@@ -2,48 +2,99 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"os"
 
+	"github.com/fatih/color"
 	"github.com/go-faster/errors"
+	"github.com/gotd/td/telegram"
+	"github.com/gotd/td/telegram/message"
 	"github.com/iyear/tdl/extension"
-	"go.uber.org/zap"
-	"go.uber.org/zap/zapcore"
+	"github.com/mattn/go-colorable"
+	"github.com/spf13/pflag"
 )
 
+type Message struct {
+	To      *string
+	Message *string
+}
+
+func (u Message) Empty() bool {
+	return u.To == nil && u.Message == nil
+}
+
 func main() {
-	conf := zap.NewDevelopmentConfig()
-	conf.EncoderConfig.EncodeLevel = zapcore.CapitalColorLevelEncoder
+	message, showHelp, err := parseFlags(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	if showHelp {
+		return
+	}
 
 	extension.New(extension.Options{
 		UpdateHandler: nil,
 		Middlewares:   nil,
-		// override default logger, which write to extension data dir
-		Logger: zap.Must(conf.Build(zap.AddCaller())),
+		Logger:        nil,
 	})(func(ctx context.Context, e *extension.Extension) error {
-		e.Log().Info("start",
-			zap.String("name", e.Name()),
-			zap.String("data_dir", e.Config().DataDir),
-			zap.String("proxy", e.Config().Proxy),
-			zap.Bool("debug", e.Config().Debug))
-
-		// and call the API via e.Client().API()
-		self, err := e.Client().Self(ctx)
+		err = sendText(e.Client(), ctx, message)
 		if err != nil {
-			return errors.Wrap(err, "get self")
+			return errors.Wrap(err, "send message")
 		}
-
-		e.Log().Info("get self",
-			zap.Int64("id", self.ID),
-			zap.String("username", self.Username))
-
-		b, err := json.MarshalIndent(self, "", "  ")
-		if err != nil {
-			return errors.Wrap(err, "marshal self to json")
-		}
-
-		fmt.Println(string(b))
-
+		color.Green("发送成功！")
 		return nil
 	})
+}
+
+func sendText(client *telegram.Client, ctx context.Context, msg Message) error {
+
+	return client.Run(ctx, func(ctx context.Context) error {
+		s := message.NewSender(client.API())
+
+		// Resolves @my_channel and gets tg.InputPeerClass.
+		_, err := s.Resolve(*msg.To).Text(ctx, *msg.Message)
+		if err != nil {
+			return err
+		}
+
+		// Sends message to channel
+		return err
+	})
+}
+
+func parseFlags(args []string) (Message, bool, error) {
+	var messageGet Message
+
+	var (
+		to  string
+		msg string
+	)
+
+	flagSet := pflag.NewFlagSet("tdl-send", pflag.ContinueOnError)
+	writer := colorable.NewColorable(os.Stdout)
+	flagSet.SetOutput(writer)
+	flagSet.StringVarP(&to, "to", "t", "", "发送给")
+	flagSet.StringVarP(&msg, "message", "m", "", "消息内容")
+	flagSet.Usage = func() {
+		fmt.Fprintln(writer, "Usage of tdl-send:")
+		flagSet.PrintDefaults()
+	}
+
+	if err := flagSet.Parse(args); err != nil {
+		if err == pflag.ErrHelp {
+			return messageGet, true, nil
+		}
+		return messageGet, false, err
+	}
+
+	messageGet.To = &to
+	messageGet.Message = &msg
+
+	if to == "" || msg == "" {
+		flagSet.Usage()
+		return messageGet, false, errors.New("missing required flags: --to and --message")
+	}
+
+	return messageGet, false, nil
 }
